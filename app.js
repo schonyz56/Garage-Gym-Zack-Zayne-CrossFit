@@ -1,10 +1,537 @@
-(()=>{let E=[['rack','Squat rack'],['barbell','Barbell & plates'],['plates','Loose plates'],['bench','Bench'],['pullup','Pull-up bar'],['dumbbells','Dumbbells'],['bands','Resistance bands'],['treadmill','Treadmill'],['jumprope','Jump ropes'],['kettlebell','Kettlebells'],['box','Plyo box'],['rower','RowErg'],['bike','Air bike'],['bikeerg','BikeErg'],['skierg','SkiErg'],['medball','Medicine ball'],['walltarget','Wall-ball target'],['sandbag','Sandbag'],['sled','Sled'],['rings','Rings'],['parallettes','Parallettes'],['ropeclimb','Climbing rope'],['ghd','GHD'],['backextension','Back-extension bench'],['abmat','AbMat'],['battleropes','Battle ropes']];const defaults={day:'Monday',duration:'40',effort:'Normal',environment:'Indoor',format:'Auto',skill:false,equipment:{rack:true,barbell:true,plates:true,bench:true,pullup:true,dumbbells:true,bands:true,treadmill:true,jumprope:true},levels:{},recentMoves:[],recentFormats:[]};let state=Object.assign({},defaults,JSON.parse(localStorage.getItem('zzgg')||'{}'));state.customEquipment=state.customEquipment||[];state.customMovements=state.customMovements||[];MOVEMENTS.push(...state.customMovements.filter(c=>!MOVEMENTS.some(m=>m.name===c.name)));state.equipment=Object.assign({},defaults.equipment,state.equipment||{});E=E.concat(state.customEquipment.map(x=>[x.id,x.name]));MOVEMENTS.forEach(m=>state.levels[m.name]??=m.defaultLevel);const save=()=>localStorage.setItem('zzgg',JSON.stringify(state));const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];const app=$('#app');app.innerHTML=`<div class="app"><aside class="side"><div class="brand">ZACK + ZAYNE<small>GARAGE GYM</small></div><nav class="nav">${[['generate','▷ Generate'],['movements','Movements'],['equipment','Equipment'],['named','Named WODs']].map((x,i)=>`<button data-page="${x[0]}" class="${i?'':'active'}">${x[1]}</button>`).join('')}</nav></aside><main class="main"><section id="generate" class="page active"></section><section id="movements" class="page"></section><section id="equipment" class="page"></section><section id="named" class="page"></section></main></div>`;
-const seg=(key,opts)=>`<div class="seg" data-key="${key}">${opts.map(([l,v])=>`<button data-value="${v}" class="${state[key]===v?'active':''}">${l}</button>`).join('')}</div>`;
-function renderGenerate(){const active=Object.values(state.equipment).filter(Boolean).length;$('#generate').innerHTML=`<header class="headline"><h1>Tonight's workout</h1><p>Choose your session. Train together.</p></header><div class="grid"><div class="card"><h2>SESSION SETUP</h2><span class="label">Day</span>${seg('day',[['Mon','Monday'],['Wed','Wednesday'],['Fri','Friday'],['WOD only','WOD Only']])}<span class="label">Duration</span>${seg('duration',[['20 min','20'],['40 min','40'],['50 min','50']])}<span class="label">Effort</span>${seg('effort',[['Easy','Easy'],['Normal','Normal'],['Hard','Hard']])}<label class="label">WOD format</label><select id="format">${['Auto','AMRAP','For Time','EMOM','E2MOM','Chipper','Intervals'].map(x=>`<option ${state.format===x?'selected':''}>${x}</option>`).join('')}</select><p class="helper">AMRAP · For Time · EMOM · E2MOM · Chipper · Intervals</p><span class="label">Environment</span>${seg('environment',[['Indoor','Indoor'],['Outdoor','Outdoor']])}<div class="toggle"><div><b>Skill practice</b><div class="helper">Optional Yellow-movement practice block.</div></div><button id="skill" class="switch ${state.skill?'on':''}"></button></div><p class="helper">◇ ${active} equipment types enabled</p><button id="generateBtn" class="btn primary">GENERATE WORKOUT</button><p class="helper" style="text-align:center">Recent-use protection on</p></div><div class="card"><div class="workhead"><h2 id="title"></h2><span class="pill" id="pill"></span></div><div id="result"></div><button id="regen" class="btn secondary">↻ Regenerate WOD</button><p class="helper" style="text-align:center">Keeps strength work unchanged.</p></div></div>`;$$('.seg').forEach(g=>g.onclick=e=>{if(e.target.tagName!=='BUTTON')return;state[g.dataset.key]=e.target.dataset.value;save();renderGenerate()});$('#format').onchange=e=>{state.format=e.target.value;save()};$('#skill').onclick=()=>{state.skill=!state.skill;save();renderGenerate()};$('#generateBtn').onclick=build;$('#regen').onclick=build;build()}
-const available=m=>m.equipment.every(e=>state.equipment[e])&&(m.name!=='Outdoor run'||state.environment==='Outdoor');const eligible=(m,f,l='Green')=>state.levels[m.name]===l&&available(m)&&(!f||m.formats.includes(f));const shuffle=a=>{a=[...a];for(let i=a.length-1;i;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};function choose(a,n){let p=a.filter(m=>!state.recentMoves.slice(-10).includes(m.name));if(p.length<n)p=a;const result=[];for(const m of shuffle(p)){if(!result.some(x=>x.category===m.category)||result.length>=2)result.push(m);if(result.length===n)break}return result.length===n?result:shuffle(p).slice(0,n)}function fmt(){if(state.format!=='Auto')return state.format;const a=['AMRAP','For Time','EMOM','E2MOM','Chipper','Intervals'].filter(x=>!state.recentFormats.slice(-2).includes(x));return a[Math.floor(Math.random()*a.length)]}function rep(m,mult=1){let n={Squat:10,Hinge:10,Press:8,Pull:8,Olympic:6,Core:12,Carry:1,Conditioning:10}[m.category]||10;if(m.name.includes('run'))return `${state.duration==='20'?150:200} m`;if(m.name.includes('Jump-rope'))return 40*mult;if(m.name.includes('Row'))return `${200*mult} m`;if(m.name.includes('bike'))return `${8*mult} calories`;if(m.category==='Carry')return `${30*mult} sec`;return n*mult}
-function strength(){return state.day==='Monday'?['Back squat','3 × 5','SQUAT + CONDITIONING']:state.day==='Wednesday'?['Strict press','3 × 5','PRESS + CONDITIONING']:state.day==='Friday'?['Deadlift','1 × 5','DEADLIFT + CONDITIONING']:null}function makeWod(f){let p=MOVEMENTS.filter(m=>eligible(m,f));if(f==='Intervals'){let a=p.filter(m=>m.category==='Conditioning');let x=choose(a.length?a:p,1)[0];return{title:`${state.duration==='20'?8:12}-minute intervals`,lines:[`45 sec ${x.name.toLowerCase()}`,'45 sec recovery','Repeat until time'],moves:[x]}}let n=f==='Chipper'?5:f==='EMOM'?3:3,x=choose(p,n);if(f==='AMRAP')return{title:`${state.duration==='20'?7:state.duration==='50'?15:10}-minute AMRAP`,lines:x.map(m=>`${rep(m)} ${m.name.toLowerCase()}`),moves:x};if(f==='For Time')return{title:`${state.duration==='20'?3:4} rounds for time`,lines:x.map(m=>`${rep(m)} ${m.name.toLowerCase()}`),moves:x};if(f==='EMOM')return{title:`${state.duration==='20'?9:12}-minute EMOM`,lines:x.map((m,i)=>`Minute ${i+1}: ${rep(m)} ${m.name.toLowerCase()}`),moves:x};if(f==='E2MOM')return{title:`Every 2 minutes × ${state.duration==='20'?4:6}`,lines:x.slice(0,2).map(m=>`${rep(m)} ${m.name.toLowerCase()}`).concat('Rest for remainder'),moves:x.slice(0,2)};return{title:'Chipper — for time',lines:x.map(m=>`${rep(m,3)} ${m.name.toLowerCase()}`),moves:x}}
-function build(){const f=fmt(),s=strength(),w=makeWod(f);let skill='';if(state.skill){const y=choose(MOVEMENTS.filter(m=>eligible(m,null,'Yellow')&&m.skillEligible),1)[0];if(y)skill=`<div class="block"><div class="blockhead"><span>03 &nbsp; SKILL PRACTICE</span><span>8 min</span></div><div class="blockbody"><h3>${y.name}</h3><p class="muted">Technique work only. Stop before fatigue changes mechanics.</p></div></div>`}const idx=state.skill?4:3;$('#title').textContent=`${state.day.toUpperCase()} / ${state.duration} MIN`;$('#pill').textContent=s?s[2]:'CONDITIONING ONLY';$('#result').innerHTML=`<div class="block"><div class="blockhead"><span>01 &nbsp; WARM-UP</span><span>${state.duration==='20'?3:5} min</span></div><div class="blockbody"><ul><li>Easy walk or jog</li><li>Air squats and reverse lunges</li><li>Push-ups and band pull-aparts</li></ul></div></div>${s?`<div class="block"><div class="blockhead"><span>02 &nbsp; STRENGTH</span><span>${state.duration==='20'?12:20} min</span></div><div class="blockbody"><h3>${s[0]}</h3><b>${s[1]}</b><p class="muted">Choose individual loads. Alternate sets.</p></div></div>`:''}${skill}<div class="block"><div class="blockhead"><span>${String(idx).padStart(2,'0')} &nbsp; CONDITIONING</span><span>${f}</span></div><div class="blockbody"><h3>${w.title}</h3><ul>${w.lines.map(x=>`<li>${x}</li>`).join('')}</ul><p class="muted">Same workout for both. Scale load, not movement, unless needed.</p></div></div>`;state.recentMoves.push(...w.moves.map(m=>m.name));state.recentMoves=state.recentMoves.slice(-24);state.recentFormats.push(f);state.recentFormats=state.recentFormats.slice(-8);save()}
-function renderMoves(){const cats=['All',...new Set(MOVEMENTS.map(m=>m.category))];$('#movements').innerHTML=`<header class="headline"><h1>Movement library</h1><p>Edit skill eligibility for all ${MOVEMENTS.length} movements.</p></header><div class="card"><div class="toolbar"><input id="search" placeholder="Search movements"><select id="cat">${cats.map(x=>`<option>${x}</option>`).join('')}</select></div><div id="moveCount" class="count"></div><div id="moves" class="list"></div></div>`;const draw=()=>{let t=$('#search').value.toLowerCase(),c=$('#cat').value,a=MOVEMENTS.filter(m=>(c==='All'||m.category===c)&&m.name.toLowerCase().includes(t));$('#moveCount').textContent=`Showing ${a.length} of ${MOVEMENTS.length} movements`;$('#moves').innerHTML=a.map(m=>`<div class="row"><div><span class="status ${state.levels[m.name]}"></span><b>${m.name}</b><div class="helper">${m.category} · ${m.equipment.length?m.equipment.join(', '):'No equipment'}</div></div><select data-m="${m.name}">${['Green','Yellow','Red'].map(x=>`<option ${state.levels[m.name]===x?'selected':''}>${x}</option>`).join('')}</select></div>`).join('');$$('[data-m]').forEach(x=>x.onchange=()=>{state.levels[x.dataset.m]=x.value;save();draw()})};$('#search').oninput=draw;$('#cat').onchange=draw;draw()}
-function renderEquipment(){const mapOptions=MOVEMENTS.map(m=>`<label class="checkline"><input type="checkbox" data-map="${m.name}"><span>${m.name} <small class="helper">${m.category}</small></span></label>`).join('');$('#equipment').innerHTML=`<header class="headline"><h1>Equipment manager</h1><p>Enable built-in equipment or add your own equipment and movements.</p></header><div class="card"><h2>Equipment inventory</h2><div class="equipment">${E.map(([id,n])=>`<label class="eq"><input type="checkbox" data-e="${id}" ${state.equipment[id]?'checked':''}><span><b>${n}</b><div class="helper">${state.equipment[id]?'Enabled':'Disabled'}</div></span></label>`).join('')}</div><h2 class="section-title">Add custom equipment</h2><div class="form-grid"><label><span class="label">Equipment name</span><input id="ceName" placeholder="Leg press machine"></label><label><span class="label">Equipment type</span><select id="ceType"><option>Lower-body machine</option><option>Upper-body machine</option><option>Conditioning machine</option><option>Free weight</option><option>General accessory</option></select></label></div><span class="label">Map existing movements (optional)</span><input id="mapSearch" placeholder="Search movement library"><div id="mapList" class="checklist">${mapOptions}</div><span class="label">Create a new movement (optional)</span><div class="form-grid"><input id="cmName" placeholder="Leg press"><select id="cmCat">${['Squat','Hinge','Press','Pull','Olympic','Core','Carry','Conditioning'].map(x=>`<option>${x}</option>`).join('')}</select><select id="cmLevel"><option>Green</option><option>Yellow</option><option>Red</option></select><label class="eq"><input id="cmWod" type="checkbox"><span>Allow in generated WODs</span></label></div><button id="addCE" class="btn primary">ADD EQUIPMENT</button><div id="ceMsg" class="helper"></div>${state.customEquipment.length?`<h2 class="section-title">Custom equipment</h2><div class="custom-grid">${state.customEquipment.map(e=>`<article class="custom-card"><h3>${e.name}</h3><div class="helper">${e.type}</div><p>${(e.mapped||[]).length} mapped movement(s)${e.customMove?` · ${e.customMove}`:''}</p><button class="btn danger smallbtn" data-del="${e.id}">Delete</button></article>`).join('')}</div>`:''}</div>`;$$('[data-e]').forEach(x=>x.onchange=()=>{state.equipment[x.dataset.e]=x.checked;save();renderEquipment()});$('#mapSearch').oninput=e=>{const t=e.target.value.toLowerCase();$$('#mapList .checkline').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(t)?'flex':'none')};$('#addCE').onclick=()=>{const name=$('#ceName').value.trim(),move=$('#cmName').value.trim();if(name.length<2){$('#ceMsg').textContent='Enter an equipment name.';return}if(E.some(e=>e[1].toLowerCase()===name.toLowerCase())){$('#ceMsg').textContent='That equipment already exists.';return}if(move&&MOVEMENTS.some(m=>m.name.toLowerCase()===move.toLowerCase())){$('#ceMsg').textContent='That movement already exists. Select it from the mapping list instead.';return}const id='custom_'+Date.now(),mapped=$$('[data-map]:checked').map(x=>x.dataset.map);state.customEquipment.push({id,name,type:$('#ceType').value,mapped,customMove:move||null});state.equipment[id]=true;E.push([id,name]);mapped.forEach(n=>{const m=MOVEMENTS.find(x=>x.name===n);if(m&&!m.equipment.includes(id))m.equipment.push(id)});if(move){const level=$('#cmLevel').value,wod=$('#cmWod').checked,m={name:move,category:$('#cmCat').value,equipment:[id],defaultLevel:level,formats:wod?['AMRAP','For Time','EMOM','E2MOM','Chipper','Intervals']:[],skillEligible:level==='Yellow'};state.customMovements.push(m);MOVEMENTS.push(m);state.levels[move]=level}save();renderEquipment()};$$('[data-del]').forEach(x=>x.onclick=()=>{const id=x.dataset.del,rec=state.customEquipment.find(e=>e.id===id);state.customEquipment=state.customEquipment.filter(e=>e.id!==id);delete state.equipment[id];E=E.filter(e=>e[0]!==id);MOVEMENTS.forEach(m=>m.equipment=m.equipment.filter(e=>e!==id));if(rec&&rec.customMove){state.customMovements=state.customMovements.filter(m=>m.name!==rec.customMove);const i=MOVEMENTS.findIndex(m=>m.name===rec.customMove);if(i>=0)MOVEMENTS.splice(i,1);delete state.levels[rec.customMove]}save();renderEquipment()})}
-function renderNamed(){$('#named').innerHTML=`<header class="headline"><h1>Named WODs</h1><p>Benchmarks and Hero workouts stay separate from nightly generation.</p></header><div class="notice">The generator is complete. This starter catalog contains ${NAMED_WORKOUTS.length} verified/common named workouts; the official Hero catalog can be added as a separate sourced data import without changing the app.</div><div class="named">${NAMED_WORKOUTS.map(w=>{const miss=w.equipment.filter(e=>!state.equipment[e]);return`<article class="card"><h2>${w.name} <span class="pill">${w.type}</span></h2><b>${w.format} · ${w.duration}</b><p>${w.prescription}</p><p class="helper">${miss.length?'Missing: '+miss.join(', '):'Compatible with enabled equipment'}</p></article>`}).join('')}</div>`}
-$$('.nav button').forEach(b=>b.onclick=()=>{$$('.nav button').forEach(x=>x.classList.remove('active'));$$('.page').forEach(x=>x.classList.remove('active'));b.classList.add('active');$('#'+b.dataset.page).classList.add('active');({generate:renderGenerate,movements:renderMoves,equipment:renderEquipment,named:renderNamed}[b.dataset.page])()});renderGenerate();window.ZZ={eligible,makeWod,state};})();
+(() => {
+  const EQUIPMENT = [
+    ['rack','Squat rack'],['barbell','Barbell & plates'],['plates','Loose plates'],['bench','Bench'],
+    ['pullup','Pull-up bar'],['dumbbells','Dumbbells'],['bands','Resistance bands'],['treadmill','Treadmill'],
+    ['jumprope','Jump ropes'],['kettlebell','Kettlebells'],['box','Plyo box'],['rower','RowErg'],
+    ['bike','Air bike'],['bikeerg','BikeErg'],['skierg','SkiErg'],['medball','Medicine ball'],
+    ['walltarget','Wall-ball target'],['sandbag','Sandbag'],['sled','Sled'],['rings','Rings'],
+    ['parallettes','Parallettes'],['ropeclimb','Climbing rope'],['ghd','GHD'],
+    ['backextension','Back-extension bench'],['abmat','AbMat'],['battleropes','Battle ropes']
+  ];
+
+  const FORMAT_OPTIONS = ['Auto','AMRAP','For Time','21-15-9','Ladder','Chipper','Buy-In / Cash-Out','EMOM','E2MOM','Intervals','Death By'];
+  const LEGACY_FORMATS = ['AMRAP','For Time','EMOM','E2MOM','Chipper','Intervals'];
+  const FORMAT_BASE = {
+    '21-15-9':'For Time',
+    'Ladder':'For Time',
+    'Buy-In / Cash-Out':'For Time',
+    'Intervals':'For Time',
+    'Death By':'EMOM'
+  };
+  const FORMAT_WEIGHTS = [
+    ['For Time',20],['21-15-9',12],['Ladder',13],['Chipper',10],['Buy-In / Cash-Out',10],
+    ['Intervals',10],['AMRAP',10],['EMOM',6],['E2MOM',5],['Death By',4]
+  ];
+
+  const defaults = {
+    day:'Monday', duration:'40', effort:'Normal', environment:'Indoor', format:'Auto', skill:false,
+    equipment:{rack:true,barbell:true,plates:true,bench:true,pullup:true,dumbbells:true,bands:true,treadmill:true,jumprope:true},
+    levels:{}, recentMoves:[], recentFormats:[], recentTemplates:[], customEquipment:[], customMovements:[]
+  };
+
+  function loadState() {
+    try { return JSON.parse(localStorage.getItem('zzgg') || '{}'); }
+    catch (error) { return {}; }
+  }
+
+  let equipmentCatalog = [...EQUIPMENT];
+  const saved = loadState();
+  const state = Object.assign({}, defaults, saved);
+  state.equipment = Object.assign({}, defaults.equipment, saved.equipment || {});
+  state.levels = saved.levels || {};
+  state.recentMoves = saved.recentMoves || [];
+  state.recentFormats = saved.recentFormats || [];
+  state.recentTemplates = saved.recentTemplates || [];
+  state.customEquipment = saved.customEquipment || [];
+  state.customMovements = saved.customMovements || [];
+
+  MOVEMENTS.push(...state.customMovements.filter(custom => !MOVEMENTS.some(movement => movement.name === custom.name)));
+  equipmentCatalog = equipmentCatalog.concat(state.customEquipment.map(item => [item.id,item.name]));
+  MOVEMENTS.forEach(movement => state.levels[movement.name] ??= movement.defaultLevel);
+
+  const save = () => localStorage.setItem('zzgg', JSON.stringify(state));
+  const $ = selector => document.querySelector(selector);
+  const $$ = selector => [...document.querySelectorAll(selector)];
+  const randomItem = items => items[Math.floor(Math.random() * items.length)];
+  const clamp = (number, min, max) => Math.max(min, Math.min(max, number));
+  const escapeHtml = value => String(value).replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
+
+  function shuffled(items) {
+    const result = [...items];
+    for (let index = result.length - 1; index > 0; index -= 1) {
+      const target = Math.floor(Math.random() * (index + 1));
+      [result[index], result[target]] = [result[target], result[index]];
+    }
+    return result;
+  }
+
+  function weightedChoice(weightedItems) {
+    const total = weightedItems.reduce((sum, item) => sum + item[1], 0);
+    let roll = Math.random() * total;
+    for (const [value, weight] of weightedItems) {
+      roll -= weight;
+      if (roll < 0) return value;
+    }
+    return weightedItems[weightedItems.length - 1][0];
+  }
+
+  function available(movement) {
+    const equipmentReady = movement.equipment.every(item => state.equipment[item]);
+    const outdoorOnly = ['Outdoor run','Sprint','Shuttle run','Hill sprint'].includes(movement.name);
+    return equipmentReady && (!outdoorOnly || state.environment === 'Outdoor');
+  }
+
+  function eligible(movement, format, level = 'Green') {
+    if (state.levels[movement.name] !== level || !available(movement)) return false;
+    if (!format) return true;
+    const baseFormat = FORMAT_BASE[format] || format;
+    return movement.formats.includes(baseFormat);
+  }
+
+  function strength() {
+    if (state.day === 'Monday') return {name:'Back squat', scheme:'3 × 5', label:'SQUAT + CONDITIONING', category:'Squat'};
+    if (state.day === 'Wednesday') return {name:'Strict press', scheme:'3 × 5', label:'PRESS + CONDITIONING', category:'Press'};
+    if (state.day === 'Friday') return {name:'Deadlift', scheme:'1 × 5', label:'DEADLIFT + CONDITIONING', category:'Hinge'};
+    return null;
+  }
+
+  function movementFamily(movement) {
+    const name = movement.name.toLowerCase();
+    const families = ['burpee','deadlift','squat','lunge','step-up','press','push-up','pull-up','row','carry','run','walk','jump-rope','jump','sit-up','plank','swing','clean','snatch'];
+    return families.find(family => name.includes(family)) || movement.category.toLowerCase();
+  }
+
+  function matchesSlot(movement, slot) {
+    const name = movement.name.toLowerCase();
+    const bodyweight = movement.equipment.length === 0;
+    const slotChecks = {
+      any: () => true,
+      engine: () => movement.category === 'Conditioning',
+      lower: () => movement.category === 'Squat',
+      hinge: () => movement.category === 'Hinge',
+      press: () => movement.category === 'Press' && !name.includes('burpee'),
+      pull: () => movement.category === 'Pull',
+      core: () => movement.category === 'Core',
+      carry: () => movement.category === 'Carry',
+      burpee: () => name.includes('burpee'),
+      power: () => movement.category === 'Olympic' || ['thruster','swing','snatch','clean','slam'].some(term => name.includes(term)),
+      weighted: () => movement.equipment.length > 0 && movement.category !== 'Conditioning',
+      bodyweight: () => bodyweight && movement.category !== 'Conditioning',
+      'bodyweight-press': () => bodyweight && movement.category === 'Press' && !name.includes('burpee')
+    };
+    return (slotChecks[slot] || slotChecks.any)();
+  }
+
+  function adaptSlotsForStrength(slots) {
+    const currentStrength = strength();
+    if (!currentStrength) return [...slots];
+    return slots.map(slot => {
+      if (currentStrength.category === 'Squat' && slot === 'lower') return 'core';
+      if (currentStrength.category === 'Press' && ['press','bodyweight-press'].includes(slot)) return 'core';
+      if (currentStrength.category === 'Hinge' && slot === 'hinge') return 'pull';
+      return slot;
+    });
+  }
+
+  function movementPool(format, avoidStrengthCategory = true) {
+    const all = MOVEMENTS.filter(movement => eligible(movement, format) && movement.formats.length);
+    const currentStrength = strength();
+    if (!avoidStrengthCategory || !currentStrength) return all;
+    const complementary = all.filter(movement => movement.category !== currentStrength.category);
+    return complementary.length >= 8 ? complementary : all;
+  }
+
+  function pickMovements(slots, format) {
+    const adaptedSlots = adaptSlotsForStrength(slots);
+    const pool = movementPool(format);
+    const recent = new Set(state.recentMoves.slice(-14));
+    const selected = [];
+
+    for (const slot of adaptedSlots) {
+      let candidates = pool.filter(movement => !selected.includes(movement) && matchesSlot(movement, slot));
+      const fresh = candidates.filter(movement => !recent.has(movement.name));
+      if (fresh.length) candidates = fresh;
+      if (!candidates.length) {
+        candidates = pool.filter(movement => !selected.includes(movement) && !recent.has(movement.name));
+      }
+      if (!candidates.length) candidates = pool.filter(movement => !selected.includes(movement));
+      if (!candidates.length) break;
+
+      const scored = candidates.map(movement => {
+        const categoryBonus = selected.some(item => item.category === movement.category) ? 0 : 5;
+        const familyBonus = selected.some(item => movementFamily(item) === movementFamily(movement)) ? 0 : 4;
+        const slotBonus = matchesSlot(movement, slot) ? 6 : 0;
+        const equipmentBonus = selected.some(item => item.equipment.join('|') === movement.equipment.join('|')) ? 0 : 1;
+        return {movement, score:categoryBonus + familyBonus + slotBonus + equipmentBonus + Math.random()};
+      }).sort((left, right) => right.score - left.score);
+      selected.push(randomItem(scored.slice(0, Math.min(3, scored.length))).movement);
+    }
+
+    return selected;
+  }
+
+  function effortFactor() {
+    return state.effort === 'Easy' ? 0.8 : state.effort === 'Hard' ? 1.2 : 1;
+  }
+
+  function roundedReps(value) {
+    const adjusted = Math.max(1, value * effortFactor());
+    if (adjusted >= 20) return Math.round(adjusted / 5) * 5;
+    if (adjusted >= 10) return Math.round(adjusted / 2) * 2;
+    return Math.round(adjusted);
+  }
+
+  function dose(movement, multiplier = 1) {
+    const name = movement.name.toLowerCase();
+    const factor = multiplier * effortFactor();
+    if (name.includes('treadmill') || name.includes('run')) return `${Math.round((state.duration === '20' ? 150 : 200) * factor / 50) * 50} m`;
+    if (name.includes('row for meters') || name.includes('bikeerg') || name.includes('skierg')) return `${Math.round(200 * factor / 50) * 50} m`;
+    if (name.includes('calories')) return `${roundedReps(8 * multiplier)} cal`;
+    if (name.includes('jump-rope')) return `${roundedReps(40 * multiplier)} reps`;
+    if (movement.category === 'Carry') return `${roundedReps(30 * multiplier)} sec`;
+    if (['hold','hang','plank','battle ropes','crawl','sled'].some(term => name.includes(term))) return `${roundedReps(25 * multiplier)} sec`;
+    const base = {Squat:10,Hinge:10,Press:8,Pull:8,Olympic:6,Core:12,Conditioning:10}[movement.category] || 10;
+    return `${roundedReps(base * multiplier)} reps`;
+  }
+
+  function movementLine(movement, multiplier = 1) {
+    return `${dose(movement, multiplier)} ${movement.name.toLowerCase()}`;
+  }
+
+  function wodMinutes() {
+    const hasStrength = Boolean(strength());
+    const values = hasStrength ? {'20':7,'40':11,'50':15} : {'20':12,'40':18,'50':22};
+    return Math.max(6, values[state.duration] - (state.skill ? 1 : 0));
+  }
+
+  function chooseGeneratedFormat() {
+    let choices = FORMAT_WEIGHTS.filter(([format]) => !state.recentFormats.slice(-3).includes(format));
+    if (!choices.length) choices = FORMAT_WEIGHTS;
+    return weightedChoice(choices);
+  }
+
+  const RECIPES = [
+    {slots:['hinge','burpee'], focus:'Posterior-chain strength paired with simple full-body conditioning.'},
+    {slots:['pull','engine'], focus:'Upper-body pulling balanced by cyclical conditioning.'},
+    {slots:['weighted','engine'], focus:'Loaded work alternated with a repeatable engine effort.'},
+    {slots:['lower','bodyweight-press'], focus:'Lower-body stamina balanced by bodyweight pressing.'},
+    {slots:['press','pull'], focus:'A balanced upper-body push-pull challenge.'},
+    {slots:['core','engine'], focus:'Trunk endurance while breathing hard.'},
+    {slots:['power','core','engine'], focus:'Full-body power, trunk control, and conditioning in a compact triplet.'},
+    {slots:['carry','bodyweight-press','engine'], focus:'Grip, bodyweight strength, and sustainable conditioning.'}
+  ];
+
+  const GENERATED_NAMES = ['QUICK DRAW','REDLINE','FULL SEND','THE WORKSHOP','OPEN ROAD','GEAR CHANGE','NO SHORTCUTS','STEADY HANDS'];
+
+  function ensureMoveCount(moves, slots, format) {
+    if (moves.length >= slots.length) return moves;
+    const extras = pickMovements([...slots, ...Array(slots.length - moves.length).fill('any')], format);
+    const combined = [...moves];
+    extras.forEach(movement => { if (!combined.includes(movement) && combined.length < slots.length) combined.push(movement); });
+    return combined;
+  }
+
+  function formatWorkout({name, format, moves, focus, target, strategy, source, direction}) {
+    const minutes = wodMinutes();
+    const safeMoves = moves.length ? moves : pickMovements(['bodyweight','core'], 'For Time');
+    let title = name;
+    let lines = [];
+
+    if (format === 'AMRAP') {
+      title = `${name} — ${minutes}-minute AMRAP`;
+      lines = safeMoves.map(movement => movementLine(movement));
+    } else if (format === 'For Time') {
+      const rounds = state.effort === 'Easy' ? 3 : state.effort === 'Hard' ? 5 : 4;
+      title = `${name} — ${rounds} rounds for time`;
+      lines = safeMoves.map(movement => movementLine(movement));
+    } else if (format === '21-15-9') {
+      title = `${name} — 21-15-9 for time`;
+      lines = safeMoves.slice(0,2).map(movement => movement.name.toLowerCase());
+      lines.unshift('21, then 15, then 9 reps of each movement:');
+    } else if (format === 'Ladder') {
+      const descending = direction === 'descending' || (!direction && Math.random() < 0.5);
+      title = `${name} — ${descending ? 'descending' : 'ascending'} ladder`;
+      lines = [descending ? '10-9-8-7-6-5-4-3-2-1 reps:' : '2-4-6-8-10 reps:'];
+      lines.push(...safeMoves.slice(0,2).map(movement => movement.name.toLowerCase()));
+    } else if (format === 'Chipper') {
+      title = `${name} — chipper for time`;
+      lines = safeMoves.map((movement, index) => movementLine(movement, index === 0 || index === safeMoves.length - 1 ? 2 : 2.5));
+      lines.unshift('Complete once, in order:');
+    } else if (format === 'Buy-In / Cash-Out') {
+      const [bookend, ...middle] = safeMoves;
+      title = `${name} — buy-in / cash-out`;
+      lines = [`Buy-in: ${movementLine(bookend, 2)}`,'Then 3 rounds:'];
+      lines.push(...middle.map(movement => movementLine(movement)));
+      lines.push(`Cash-out: ${movementLine(bookend, 2)}`);
+    } else if (format === 'EMOM') {
+      const stations = safeMoves.slice(0,3);
+      const duration = Math.max(stations.length * 3, Math.floor(minutes / stations.length) * stations.length);
+      title = `${name} — ${duration}-minute EMOM`;
+      lines = stations.map((movement, index) => `Minute ${index + 1}: ${movementLine(movement)}`);
+    } else if (format === 'E2MOM') {
+      const rounds = clamp(Math.floor(minutes / 2), 4, 8);
+      title = `${name} — every 2 minutes × ${rounds}`;
+      lines = safeMoves.slice(0,2).map(movement => movementLine(movement));
+      lines.push('Rest for the remainder of each 2-minute window.');
+    } else if (format === 'Intervals') {
+      const rounds = clamp(Math.floor(minutes / 3), 4, 7);
+      title = `${name} — ${rounds} work/rest intervals`;
+      lines = [`${state.effort === 'Hard' ? 2 : 90} ${state.effort === 'Hard' ? 'min' : 'sec'} work`, '60 sec recovery'];
+      lines.push(`Alternate ${safeMoves.slice(0,2).map(movement => movement.name.toLowerCase()).join(' and ')} each work interval.`);
+    } else if (format === 'Death By') {
+      const movement = safeMoves[0];
+      title = `${name} — death by ${movement.name.toLowerCase()}`;
+      lines = [`Minute 1: ${state.effort === 'Easy' ? 2 : 3} reps`, `Add ${state.effort === 'Hard' ? 2 : 1} rep each minute`, 'Stop when the work no longer fits safely inside the minute.'];
+    }
+
+    return {
+      title,
+      format,
+      lines,
+      moves:safeMoves,
+      focus,
+      target,
+      strategy,
+      source
+    };
+  }
+
+  function buildGeneratedWorkout(format) {
+    const recipe = randomItem(RECIPES);
+    let slots;
+    if (format === 'Chipper') slots = ['engine','pull','lower','press','core'];
+    else if (format === 'Buy-In / Cash-Out') slots = ['engine', ...recipe.slots.slice(0,2)];
+    else if (format === 'EMOM') slots = recipe.slots.length >= 3 ? recipe.slots.slice(0,3) : [...recipe.slots,'core'];
+    else if (format === 'E2MOM' || format === '21-15-9' || format === 'Ladder') slots = recipe.slots.slice(0,2);
+    else if (format === 'Intervals') slots = ['engine', recipe.slots.find(slot => slot !== 'engine') || 'bodyweight'];
+    else if (format === 'Death By') slots = ['bodyweight'];
+    else slots = Math.random() < 0.65 ? recipe.slots.slice(0,2) : recipe.slots.slice(0,3);
+
+    const moves = ensureMoveCount(pickMovements(slots, format), slots, format);
+    const targets = {
+      'AMRAP':'A repeatable pace with minimal standing rest',
+      'For Time':`${state.effort === 'Hard' ? '10–16' : '12–18'} minutes`,
+      '21-15-9':'7–13 minutes',
+      'Ladder':'8–15 minutes',
+      'Chipper':'16–24 minutes',
+      'Buy-In / Cash-Out':'12–20 minutes',
+      'EMOM':'Finish each station with at least 15 seconds to recover',
+      'E2MOM':'Finish each interval with 20–35 seconds to recover',
+      'Intervals':'Keep the slowest round close to the fastest',
+      'Death By':'8–14 completed minutes'
+    };
+    const strategies = {
+      'AMRAP':'Choose a first-round pace you can still hold in the final two minutes.',
+      'For Time':'Use planned breaks and keep transitions short.',
+      '21-15-9':'Break the set of 21 before you have to; accelerate through 15 and 9.',
+      'Ladder':'Stay smooth early and protect movement quality as the rep count changes.',
+      'Chipper':'Keep moving. Break large sets into small, predictable chunks.',
+      'Buy-In / Cash-Out':'Start controlled so the closing effort can match the opening one.',
+      'EMOM':'Scale reps, not mechanics. Every minute should remain repeatable.',
+      'E2MOM':'Finish calmly, breathe, and begin the next interval on time.',
+      'Intervals':'Do not sprint round one. Match output from the first interval to the last.',
+      'Death By':'Use the remaining seconds to breathe and stay relaxed in the early minutes.'
+    };
+
+    return formatWorkout({
+      name:randomItem(GENERATED_NAMES), format, moves, focus:recipe.focus,
+      target:targets[format], strategy:strategies[format], source:'Intelligently generated'
+    });
+  }
+
+  function templateCompatible(template) {
+    const slots = adaptSlotsForStrength(template.slots);
+    const pool = movementPool(template.format);
+    return slots.every(slot => pool.some(movement => matchesSlot(movement, slot))) || pool.length >= slots.length;
+  }
+
+  function buildCuratedWorkout() {
+    const recentTemplates = new Set(state.recentTemplates.slice(-2));
+    let templates = HYBRID_WOD_TEMPLATES.filter(template => !recentTemplates.has(template.id) && templateCompatible(template));
+    if (!templates.length) templates = HYBRID_WOD_TEMPLATES.filter(templateCompatible);
+    const template = randomItem(templates.length ? templates : HYBRID_WOD_TEMPLATES);
+    const moves = ensureMoveCount(pickMovements(template.slots, template.format), template.slots, template.format);
+    const workout = formatWorkout({
+      name:template.name,
+      format:template.format,
+      moves,
+      focus:template.focus,
+      target:template.target,
+      strategy:template.strategy,
+      source:'Curated adaptable template',
+      direction:template.direction
+    });
+    workout.templateId = template.id;
+    return workout;
+  }
+
+  function makeWod(requestedFormat = state.format, options = {}) {
+    const forceSource = options.source;
+    const useCurated = requestedFormat === 'Auto' && (forceSource === 'curated' || (forceSource !== 'generated' && Math.random() < 0.30));
+    if (useCurated) return buildCuratedWorkout();
+    const format = requestedFormat === 'Auto' ? chooseGeneratedFormat() : requestedFormat;
+    return buildGeneratedWorkout(format);
+  }
+
+  function chooseSkill(excludedMoves) {
+    const excluded = new Set(excludedMoves.map(movement => movement.name));
+    let pool = MOVEMENTS.filter(movement => eligible(movement, null, 'Yellow') && movement.skillEligible && !excluded.has(movement.name));
+    const fresh = pool.filter(movement => !state.recentMoves.slice(-14).includes(movement.name));
+    if (fresh.length) pool = fresh;
+    return pool.length ? randomItem(pool) : null;
+  }
+
+  function warmupLines(moves) {
+    const categories = new Set(moves.map(movement => movement.category));
+    const lines = ['2 minutes easy movement to raise your heart rate'];
+    if (categories.has('Squat') || categories.has('Hinge')) lines.push('Hip openers, air squats, and controlled hinges');
+    if (categories.has('Press') || categories.has('Pull')) lines.push('Shoulder circles, scapular pulls, and easy push-ups');
+    if (categories.has('Core')) lines.push('Dead bugs and short plank holds');
+    lines.push(`Two light practice rounds of ${moves.slice(0,2).map(movement => movement.name.toLowerCase()).join(' + ')}`);
+    return lines.slice(0,4);
+  }
+
+  const app = $('#app');
+  app.innerHTML = `<div class="app"><aside class="side"><div class="brand">ZACK + ZAYNE<small>GARAGE GYM</small></div><nav class="nav">${[['generate','▷ Generate'],['movements','Movements'],['equipment','Equipment'],['named','Named WODs']].map((item,index) => `<button data-page="${item[0]}" class="${index ? '' : 'active'}">${item[1]}</button>`).join('')}</nav></aside><main class="main"><section id="generate" class="page active"></section><section id="movements" class="page"></section><section id="equipment" class="page"></section><section id="named" class="page"></section></main></div>`;
+
+  const segmented = (key, options) => `<div class="seg" data-key="${key}">${options.map(([label,value]) => `<button data-value="${value}" class="${state[key] === value ? 'active' : ''}">${label}</button>`).join('')}</div>`;
+
+  function renderGenerate() {
+    const activeEquipment = Object.values(state.equipment).filter(Boolean).length;
+    $('#generate').innerHTML = `<header class="headline"><h1>Tonight's workout</h1><p>Intentional programming, adapted to your garage gym.</p></header><div class="grid"><div class="card"><h2>SESSION SETUP</h2><span class="label">Day</span>${segmented('day',[['Mon','Monday'],['Wed','Wednesday'],['Fri','Friday'],['WOD only','WOD Only']])}<span class="label">Duration</span>${segmented('duration',[['20 min','20'],['40 min','40'],['50 min','50']])}<span class="label">Effort</span>${segmented('effort',[['Easy','Easy'],['Normal','Normal'],['Hard','Hard']])}<label class="label">WOD format</label><select id="format">${FORMAT_OPTIONS.map(format => `<option ${state.format === format ? 'selected' : ''}>${format}</option>`).join('')}</select><p class="helper">Auto uses 70% intelligent generation and 30% adaptable curated templates.</p><span class="label">Environment</span>${segmented('environment',[['Indoor','Indoor'],['Outdoor','Outdoor']])}<div class="toggle"><div><b>Skill practice</b><div class="helper">Optional Yellow-movement technique block.</div></div><button id="skill" class="switch ${state.skill ? 'on' : ''}"></button></div><p class="helper">◇ ${activeEquipment} equipment types enabled</p><button id="generateBtn" class="btn primary">GENERATE WORKOUT</button><p class="helper center">Equipment, skill, strength-day, and recent-use protection on</p></div><div class="card"><div class="workhead"><h2 id="title"></h2><span class="pill" id="pill"></span></div><div id="result"></div><button id="regen" class="btn secondary">↻ Regenerate WOD</button><p class="helper center">Keeps strength work unchanged. No completion or weight tracking.</p></div></div>`;
+
+    $$('.seg').forEach(group => group.onclick = event => {
+      if (event.target.tagName !== 'BUTTON') return;
+      state[group.dataset.key] = event.target.dataset.value;
+      save();
+      renderGenerate();
+    });
+    $('#format').onchange = event => { state.format = event.target.value; save(); };
+    $('#skill').onclick = () => { state.skill = !state.skill; save(); renderGenerate(); };
+    $('#generateBtn').onclick = build;
+    $('#regen').onclick = build;
+    build();
+  }
+
+  function build() {
+    const strengthBlock = strength();
+    const workout = makeWod();
+    const skillMove = state.skill ? chooseSkill(workout.moves) : null;
+    let blockNumber = 1;
+    const blocks = [];
+
+    blocks.push(`<div class="block"><div class="blockhead"><span>${String(blockNumber++).padStart(2,'0')} &nbsp; WARM-UP</span><span>${state.duration === '20' ? 3 : 5} min</span></div><div class="blockbody"><ul>${warmupLines(workout.moves).map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div></div>`);
+
+    if (strengthBlock) {
+      blocks.push(`<div class="block"><div class="blockhead"><span>${String(blockNumber++).padStart(2,'0')} &nbsp; STRENGTH</span><span>${state.duration === '20' ? 12 : 20} min</span></div><div class="blockbody"><h3>${strengthBlock.name}</h3><b>${strengthBlock.scheme}</b><p class="muted">Choose individual loads. Alternate sets.</p></div></div>`);
+    }
+
+    if (skillMove) {
+      blocks.push(`<div class="block"><div class="blockhead"><span>${String(blockNumber++).padStart(2,'0')} &nbsp; SKILL PRACTICE</span><span>8 min</span></div><div class="blockbody"><h3>${escapeHtml(skillMove.name)}</h3><p class="muted">Technique work only. Stop before fatigue changes mechanics.</p></div></div>`);
+    }
+
+    blocks.push(`<div class="block featured"><div class="blockhead"><span>${String(blockNumber).padStart(2,'0')} &nbsp; CONDITIONING</span><span>${escapeHtml(workout.format)}</span></div><div class="blockbody"><div class="source-tag">${escapeHtml(workout.source)}</div><h3>${escapeHtml(workout.title)}</h3><ul>${workout.lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul><div class="meta-grid"><div><b>FOCUS</b><p>${escapeHtml(workout.focus)}</p></div><div><b>TARGET</b><p>${escapeHtml(workout.target)}</p></div></div><p class="strategy"><b>STRATEGY:</b> ${escapeHtml(workout.strategy)}</p><p class="muted">Same workout for both. Scale load or reps to preserve the intended stimulus.</p></div></div>`);
+
+    $('#title').textContent = `${state.day.toUpperCase()} / ${state.duration} MIN`;
+    $('#pill').textContent = strengthBlock ? strengthBlock.label : 'CONDITIONING ONLY';
+    $('#result').innerHTML = blocks.join('');
+
+    state.recentMoves.push(...workout.moves.map(movement => movement.name));
+    state.recentMoves = state.recentMoves.slice(-30);
+    state.recentFormats.push(workout.format);
+    state.recentFormats = state.recentFormats.slice(-10);
+    if (workout.templateId) {
+      state.recentTemplates.push(workout.templateId);
+      state.recentTemplates = state.recentTemplates.slice(-6);
+    }
+    save();
+  }
+
+  function renderMoves() {
+    const categories = ['All',...new Set(MOVEMENTS.map(movement => movement.category))];
+    $('#movements').innerHTML = `<header class="headline"><h1>Movement library</h1><p>Edit skill eligibility for all ${MOVEMENTS.length} movements.</p></header><div class="card"><div class="toolbar"><input id="search" placeholder="Search movements"><select id="cat">${categories.map(category => `<option>${category}</option>`).join('')}</select></div><div id="moveCount" class="count"></div><div id="moves" class="list"></div></div>`;
+    const draw = () => {
+      const term = $('#search').value.toLowerCase();
+      const category = $('#cat').value;
+      const movements = MOVEMENTS.filter(movement => (category === 'All' || movement.category === category) && movement.name.toLowerCase().includes(term));
+      $('#moveCount').textContent = `Showing ${movements.length} of ${MOVEMENTS.length} movements`;
+      $('#moves').innerHTML = movements.map(movement => `<div class="row"><div><span class="status ${state.levels[movement.name]}"></span><b>${escapeHtml(movement.name)}</b><div class="helper">${escapeHtml(movement.category)} · ${movement.equipment.length ? movement.equipment.map(escapeHtml).join(', ') : 'No equipment'}</div></div><select data-m="${escapeHtml(movement.name)}">${['Green','Yellow','Red'].map(level => `<option ${state.levels[movement.name] === level ? 'selected' : ''}>${level}</option>`).join('')}</select></div>`).join('');
+      $$('[data-m]').forEach(select => select.onchange = () => { state.levels[select.dataset.m] = select.value; save(); draw(); });
+    };
+    $('#search').oninput = draw;
+    $('#cat').onchange = draw;
+    draw();
+  }
+
+  function renderEquipment() {
+    const mapOptions = MOVEMENTS.map(movement => `<label class="checkline"><input type="checkbox" data-map="${escapeHtml(movement.name)}"><span>${escapeHtml(movement.name)} <small class="helper">${escapeHtml(movement.category)}</small></span></label>`).join('');
+    $('#equipment').innerHTML = `<header class="headline"><h1>Equipment manager</h1><p>Enable built-in equipment or add your own equipment and movements.</p></header><div class="card"><h2>Equipment inventory</h2><div class="equipment">${equipmentCatalog.map(([id,name]) => `<label class="eq"><input type="checkbox" data-e="${id}" ${state.equipment[id] ? 'checked' : ''}><span><b>${escapeHtml(name)}</b><div class="helper">${state.equipment[id] ? 'Enabled' : 'Disabled'}</div></span></label>`).join('')}</div><h2 class="section-title">Add custom equipment</h2><div class="form-grid"><label><span class="label">Equipment name</span><input id="ceName" placeholder="Leg press machine"></label><label><span class="label">Equipment type</span><select id="ceType"><option>Lower-body machine</option><option>Upper-body machine</option><option>Conditioning machine</option><option>Free weight</option><option>General accessory</option></select></label></div><span class="label">Map existing movements (optional)</span><input id="mapSearch" placeholder="Search movement library"><div id="mapList" class="checklist">${mapOptions}</div><span class="label">Create a new movement (optional)</span><div class="form-grid"><input id="cmName" placeholder="Leg press"><select id="cmCat">${['Squat','Hinge','Press','Pull','Olympic','Core','Carry','Conditioning'].map(category => `<option>${category}</option>`).join('')}</select><select id="cmLevel"><option>Green</option><option>Yellow</option><option>Red</option></select><label class="eq"><input id="cmWod" type="checkbox"><span>Allow in generated WODs</span></label></div><button id="addCE" class="btn primary">ADD EQUIPMENT</button><div id="ceMsg" class="helper"></div>${state.customEquipment.length ? `<h2 class="section-title">Custom equipment</h2><div class="custom-grid">${state.customEquipment.map(item => `<article class="custom-card"><h3>${escapeHtml(item.name)}</h3><div class="helper">${escapeHtml(item.type)}</div><p>${(item.mapped || []).length} mapped movement(s)${item.customMove ? ` · ${escapeHtml(item.customMove)}` : ''}</p><button class="btn danger smallbtn" data-del="${item.id}">Delete</button></article>`).join('')}</div>` : ''}</div>`;
+
+    $$('[data-e]').forEach(input => input.onchange = () => { state.equipment[input.dataset.e] = input.checked; save(); renderEquipment(); });
+    $('#mapSearch').oninput = event => {
+      const term = event.target.value.toLowerCase();
+      $$('#mapList .checkline').forEach(label => { label.style.display = label.textContent.toLowerCase().includes(term) ? 'flex' : 'none'; });
+    };
+    $('#addCE').onclick = () => {
+      const name = $('#ceName').value.trim();
+      const customMove = $('#cmName').value.trim();
+      if (name.length < 2) { $('#ceMsg').textContent = 'Enter an equipment name.'; return; }
+      if (equipmentCatalog.some(item => item[1].toLowerCase() === name.toLowerCase())) { $('#ceMsg').textContent = 'That equipment already exists.'; return; }
+      if (customMove && MOVEMENTS.some(movement => movement.name.toLowerCase() === customMove.toLowerCase())) { $('#ceMsg').textContent = 'That movement already exists. Select it from the mapping list instead.'; return; }
+
+      const id = `custom_${Date.now()}`;
+      const mapped = $$('[data-map]:checked').map(input => input.dataset.map);
+      state.customEquipment.push({id,name,type:$('#ceType').value,mapped,customMove:customMove || null});
+      state.equipment[id] = true;
+      equipmentCatalog.push([id,name]);
+      mapped.forEach(movementName => {
+        const movement = MOVEMENTS.find(item => item.name === movementName);
+        if (movement && !movement.equipment.includes(id)) movement.equipment.push(id);
+      });
+      if (customMove) {
+        const level = $('#cmLevel').value;
+        const allowInWod = $('#cmWod').checked;
+        const movement = {name:customMove,category:$('#cmCat').value,equipment:[id],defaultLevel:level,formats:allowInWod ? [...LEGACY_FORMATS] : [],skillEligible:level === 'Yellow'};
+        state.customMovements.push(movement);
+        MOVEMENTS.push(movement);
+        state.levels[customMove] = level;
+      }
+      save();
+      renderEquipment();
+    };
+    $$('[data-del]').forEach(button => button.onclick = () => {
+      const id = button.dataset.del;
+      const record = state.customEquipment.find(item => item.id === id);
+      state.customEquipment = state.customEquipment.filter(item => item.id !== id);
+      delete state.equipment[id];
+      equipmentCatalog = equipmentCatalog.filter(item => item[0] !== id);
+      MOVEMENTS.forEach(movement => { movement.equipment = movement.equipment.filter(item => item !== id); });
+      if (record && record.customMove) {
+        state.customMovements = state.customMovements.filter(movement => movement.name !== record.customMove);
+        const index = MOVEMENTS.findIndex(movement => movement.name === record.customMove);
+        if (index >= 0) MOVEMENTS.splice(index,1);
+        delete state.levels[record.customMove];
+      }
+      save();
+      renderEquipment();
+    });
+  }
+
+  function renderNamed() {
+    $('#named').innerHTML = `<header class="headline"><h1>Named WODs</h1><p>Benchmarks and Hero workouts stay separate from nightly generation.</p></header><div class="notice">Option B changes only nightly generation. This catalog contains ${NAMED_WORKOUTS.length} common named workouts.</div><div class="named">${NAMED_WORKOUTS.map(workout => {
+      const missing = workout.equipment.filter(item => !state.equipment[item]);
+      return `<article class="card"><h2>${escapeHtml(workout.name)} <span class="pill">${escapeHtml(workout.type)}</span></h2><b>${escapeHtml(workout.format)} · ${escapeHtml(workout.duration)}</b><p>${escapeHtml(workout.prescription)}</p><p class="helper">${missing.length ? `Missing: ${missing.map(escapeHtml).join(', ')}` : 'Compatible with enabled equipment'}</p></article>`;
+    }).join('')}</div>`;
+  }
+
+  $$('.nav button').forEach(button => button.onclick = () => {
+    $$('.nav button').forEach(item => item.classList.remove('active'));
+    $$('.page').forEach(page => page.classList.remove('active'));
+    button.classList.add('active');
+    $(`#${button.dataset.page}`).classList.add('active');
+    ({generate:renderGenerate,movements:renderMoves,equipment:renderEquipment,named:renderNamed}[button.dataset.page])();
+  });
+
+  renderGenerate();
+  window.ZZ = {eligible, makeWod, buildGeneratedWorkout, buildCuratedWorkout, pickMovements, chooseSkill, strength, state, FORMAT_OPTIONS};
+})();
