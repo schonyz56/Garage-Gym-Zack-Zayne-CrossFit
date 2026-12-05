@@ -412,18 +412,22 @@
 
     $$('.seg').forEach(group => group.onclick = event => {
       if (event.target.tagName !== 'BUTTON') return;
-      state[group.dataset.key] = event.target.dataset.value;
+      state[group.dataset.key] = ['trainingDays','cycleWeek'].includes(group.dataset.key) ? Number(event.target.dataset.value) : event.target.dataset.value;
+      if(group.dataset.key==='trainingDays' && !WOODCREST.schedule(state.trainingDays).includes(state.day))state.day='Monday';
       save();
       renderGenerate();
     });
     $('#format').onchange = event => { state.format = event.target.value; save(); };
     $('#skill').onclick = () => { state.skill = !state.skill; save(); renderGenerate(); };
+    $$('[data-record]').forEach(input=>input.onchange=()=>{const key=input.dataset.record, weight=Number(input.value),reps=Number($(`[data-reps="${key}"]`).value);if(weight>0&&weight<=2000)state.strengthRecords[key]={weight,reps};else delete state.strengthRecords[key];save();renderGenerate();});
+    $$('[data-reps]').forEach(input=>input.onchange=()=>{const key=input.dataset.reps,weight=Number($(`[data-record="${key}"]`).value);if(weight>0&&weight<=2000)state.strengthRecords[key]={weight,reps:Number(input.value)};save();renderGenerate();});
     $('#generateBtn').onclick = build;
     $('#regen').onclick = build;
     build();
   }
 
   function build() {
+    const plan = dailyPlan();
     const strengthBlock = strength();
     const workout = plan.objective==='Strength-Focused' ? {title:'OPTIONAL EASY FINISHER',format:'Easy',lines:['8–10 minutes comfortable walking or mobility'],moves:[],focus:'Recover from primary strength work',target:'Easy effort',strategy:'Skip if the strength block fills the session.',source:'Weekly plan'} : plan.objective==='Aerobic + Mobility' ? {title:'STEADY ENGINE — comfortable aerobic work',format:'Aerobic',lines:[state.equipment.treadmill?'25–35 minutes treadmill walk or run at conversational pace':'25–35 minutes comfortable continuous movement','Finish with 8 minutes of hip, ankle, and shoulder mobility'],moves:[],focus:'Aerobic development and recovery',target:'Conversational pace',strategy:'You should be able to speak in complete sentences.',source:'Weekly plan'} : makeWod();
     const skillMove = state.skill ? chooseSkill(workout.moves) : null;
@@ -432,7 +436,13 @@
 
     blocks.push(`<div class="block"><div class="blockhead"><span>${String(blockNumber++).padStart(2,'0')} &nbsp; WARM-UP</span><span>${state.duration === '20' ? 3 : 5} min</span></div><div class="blockbody"><ul>${warmupLines(workout.moves).map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div></div>`);
 
-    if (strengthBlock) {
+    if (plan.lifts.length) {
+      const prescriptions=plan.lifts.map(lift=>WOODCREST.prescription(lift,Number(state.cycleWeek),state.strengthRecords[lift],state.effort));
+      const html=prescriptions.map(p=>`<div class="strength-entry"><h3>${escapeHtml(p.name)}</h3><b>${p.sets} × ${p.reps}${p.load ? ` @ ${p.load} lb` : ''}</b><p class="muted">${Math.round(p.percent*100)}% training max · ${p.rir} reps in reserve</p></div>`).join('');
+      const accessories=WOODCREST.ACCESSORIES[plan.lifts[0]];
+      blocks.push(`<div class="block"><div class="blockhead"><span>${String(blockNumber++).padStart(2,'0')} &nbsp; STRENGTH</span><span>20–28 min</span></div><div class="blockbody">${html}<p><b>Supporting work:</b> ${accessories.map(escapeHtml).join(' + ')} · 2 sets of 8–12</p></div></div>`);
+    }
+    if (false && strengthBlock) {
       blocks.push(`<div class="block"><div class="blockhead"><span>${String(blockNumber++).padStart(2,'0')} &nbsp; STRENGTH</span><span>${state.duration === '20' ? 12 : 20} min</span></div><div class="blockbody"><h3>${strengthBlock.name}</h3><b>${strengthBlock.scheme}</b><p class="muted">Choose individual loads. Alternate sets.</p></div></div>`);
     }
 
@@ -443,7 +453,7 @@
     blocks.push(`<div class="block featured"><div class="blockhead"><span>${String(blockNumber).padStart(2,'0')} &nbsp; CONDITIONING</span><span>${escapeHtml(workout.format)}</span></div><div class="blockbody"><div class="source-tag">${escapeHtml(workout.source)}</div><h3>${escapeHtml(workout.title)}</h3><ul>${workout.lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul><div class="meta-grid"><div><b>FOCUS</b><p>${escapeHtml(workout.focus)}</p></div><div><b>TARGET</b><p>${escapeHtml(workout.target)}</p></div></div><p class="strategy"><b>STRATEGY:</b> ${escapeHtml(workout.strategy)}</p><p class="muted">Same workout for both. Scale load or reps to preserve the intended stimulus.</p></div></div>`);
 
     $('#title').textContent = `${state.day.toUpperCase()} / ${state.duration} MIN`;
-    $('#pill').textContent = strengthBlock ? strengthBlock.label : 'CONDITIONING ONLY';
+    $('#pill').textContent = plan.objective.toUpperCase();
     $('#result').innerHTML = blocks.join('');
 
     state.recentMoves.push(...workout.moves.map(movement => movement.name));
