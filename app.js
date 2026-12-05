@@ -24,7 +24,7 @@
   ];
 
   const defaults = {
-    day:'Monday', duration:'40', effort:'Normal', environment:'Indoor', format:'Auto', skill:false,
+    day:'Monday', trainingDays:3, cycleWeek:1, strengthRecords:{}, duration:'50', effort:'Normal', environment:'Indoor', format:'Auto', skill:false,
     equipment:{rack:true,barbell:true,plates:true,bench:true,pullup:true,dumbbells:true,bands:true,treadmill:true,jumprope:true},
     levels:{}, recentMoves:[], recentFormats:[], recentTemplates:[], customEquipment:[], customMovements:[]
   };
@@ -44,6 +44,9 @@
   state.recentTemplates = saved.recentTemplates || [];
   state.customEquipment = saved.customEquipment || [];
   state.customMovements = saved.customMovements || [];
+  state.strengthRecords = saved.strengthRecords || {};
+  if(![3,4,5].includes(Number(state.trainingDays)))state.trainingDays=3;
+  if(![1,2,3,4].includes(Number(state.cycleWeek)))state.cycleWeek=1;
 
   MOVEMENTS.push(...state.customMovements.filter(custom => !MOVEMENTS.some(movement => movement.name === custom.name)));
   equipmentCatalog = equipmentCatalog.concat(state.customEquipment.map(item => [item.id,item.name]));
@@ -88,11 +91,12 @@
     return movement.formats.includes(baseFormat);
   }
 
+  const dailyPlan = () => WOODCREST.plan(state.trainingDays, state.day);
   function strength() {
-    if (state.day === 'Monday') return {name:'Back squat', scheme:'3 × 5', label:'SQUAT + CONDITIONING', category:'Squat'};
-    if (state.day === 'Wednesday') return {name:'Strict press', scheme:'3 × 5', label:'PRESS + CONDITIONING', category:'Press'};
-    if (state.day === 'Friday') return {name:'Deadlift', scheme:'1 × 5', label:'DEADLIFT + CONDITIONING', category:'Hinge'};
-    return null;
+    const lift = dailyPlan().lifts[0];
+    if (!lift) return null;
+    const p = WOODCREST.prescription(lift, Number(state.cycleWeek), state.strengthRecords[lift], state.effort);
+    return {name:p.name,scheme:`${p.sets} × ${p.reps}`,label:dailyPlan().objective.toUpperCase(),category:p.category};
   }
 
   function movementFamily(movement) {
@@ -199,14 +203,15 @@
   }
 
   function wodMinutes() {
-    const hasStrength = Boolean(strength());
-    const values = hasStrength ? {'20':7,'40':11,'50':15} : {'20':12,'40':18,'50':22};
+    const hasStrength = dailyPlan().lifts.length>0;
+    const values = hasStrength ? {'40':11,'50':15,'60':18} : {'40':18,'50':22,'60':28};
     return Math.max(6, values[state.duration] - (state.skill ? 1 : 0));
   }
 
   function chooseGeneratedFormat() {
-    let choices = FORMAT_WEIGHTS.filter(([format]) => !state.recentFormats.slice(-3).includes(format));
-    if (!choices.length) choices = FORMAT_WEIGHTS;
+    const allowed = WOODCREST.formats(dailyPlan(), state.recentFormats);
+    let choices = FORMAT_WEIGHTS.filter(([format]) => allowed.includes(format) && !state.recentFormats.slice(-3).includes(format));
+    if (!choices.length) choices = FORMAT_WEIGHTS.filter(([format]) => allowed.includes(format));
     return weightedChoice(choices);
   }
 
@@ -307,7 +312,11 @@
     else if (format === 'Death By') slots = ['bodyweight'];
     else slots = Math.random() < 0.65 ? recipe.slots.slice(0,2) : recipe.slots.slice(0,3);
 
-    const moves = ensureMoveCount(pickMovements(slots, format), slots, format);
+    let moves = ensureMoveCount(pickMovements(slots, format), slots, format);
+    for(let attempt=0;attempt<12 && !WOODCREST.quality(moves,dailyPlan());attempt++) moves=ensureMoveCount(pickMovements(slots,format),slots,format);
+    if(!WOODCREST.quality(moves,dailyPlan())) {
+      moves=MOVEMENTS.filter(m=>eligible(m,format)&&m.category==='Core').slice(0,1).concat(MOVEMENTS.filter(m=>eligible(m,format)&&m.category==='Conditioning').slice(0,1));
+    }
     const targets = {
       'AMRAP':'A repeatable pace with minimal standing rest',
       'For Time':`${state.effort === 'Hard' ? '10–16' : '12–18'} minutes`,
@@ -350,7 +359,8 @@
     let templates = HYBRID_WOD_TEMPLATES.filter(template => !recentTemplates.has(template.id) && templateCompatible(template));
     if (!templates.length) templates = HYBRID_WOD_TEMPLATES.filter(templateCompatible);
     const template = randomItem(templates.length ? templates : HYBRID_WOD_TEMPLATES);
-    const moves = ensureMoveCount(pickMovements(template.slots, template.format), template.slots, template.format);
+    let moves = ensureMoveCount(pickMovements(template.slots, template.format), template.slots, template.format);
+    for(let attempt=0;attempt<12 && !WOODCREST.quality(moves,dailyPlan());attempt++) moves=ensureMoveCount(pickMovements(template.slots,template.format),template.slots,template.format);
     const workout = formatWorkout({
       name:template.name,
       format:template.format,
@@ -367,7 +377,7 @@
 
   function makeWod(requestedFormat = state.format, options = {}) {
     const forceSource = options.source;
-    const useCurated = requestedFormat === 'Auto' && (forceSource === 'curated' || (forceSource !== 'generated' && Math.random() < 0.30));
+    const useCurated = requestedFormat === 'Auto' && forceSource === 'curated';
     if (useCurated) return buildCuratedWorkout();
     const format = requestedFormat === 'Auto' ? chooseGeneratedFormat() : requestedFormat;
     return buildGeneratedWorkout(format);
@@ -398,7 +408,7 @@
 
   function renderGenerate() {
     const activeEquipment = Object.values(state.equipment).filter(Boolean).length;
-    $('#generate').innerHTML = `<header class="headline"><h1>Tonight's workout</h1><p>Intentional programming, adapted to your garage gym.</p></header><div class="grid"><div class="card"><h2>SESSION SETUP</h2><span class="label">Day</span>${segmented('day',[['Mon','Monday'],['Wed','Wednesday'],['Fri','Friday'],['WOD only','WOD Only']])}<span class="label">Duration</span>${segmented('duration',[['20 min','20'],['40 min','40'],['50 min','50']])}<span class="label">Effort</span>${segmented('effort',[['Easy','Easy'],['Normal','Normal'],['Hard','Hard']])}<label class="label">WOD format</label><select id="format">${FORMAT_OPTIONS.map(format => `<option ${state.format === format ? 'selected' : ''}>${format}</option>`).join('')}</select><p class="helper">Auto uses 70% intelligent generation and 30% adaptable curated templates.</p><span class="label">Environment</span>${segmented('environment',[['Indoor','Indoor'],['Outdoor','Outdoor']])}<div class="toggle"><div><b>Skill practice</b><div class="helper">Optional Yellow-movement technique block.</div></div><button id="skill" class="switch ${state.skill ? 'on' : ''}"></button></div><p class="helper">◇ ${activeEquipment} equipment types enabled</p><button id="generateBtn" class="btn primary">GENERATE WORKOUT</button><p class="helper center">Equipment, skill, strength-day, and recent-use protection on</p></div><div class="card"><div class="workhead"><h2 id="title"></h2><span class="pill" id="pill"></span></div><div id="result"></div><button id="regen" class="btn secondary">↻ Regenerate WOD</button><p class="helper center">Keeps strength work unchanged. No completion or weight tracking.</p></div></div>`;
+    $('#generate').innerHTML = `<header class="headline"><h1>Tonight's workout</h1><p>Intentional programming, adapted to your garage gym.</p></header><div class="grid"><div class="card"><h2>SESSION SETUP</h2><span class="label">Day</span>${segmented('day',WOODCREST.schedule(state.trainingDays).map(day => [day.slice(0,3),day]))}<span class="label">Training days per week</span>${segmented('trainingDays', [['3 days',3],['4 days',4],['5 days',5]])}<span class="label">Strength cycle week</span>${segmented('cycleWeek', [['1',1],['2',2],['3',3],['4',4]])}<span class="label">Duration</span>${segmented('duration',[['40 min','40'],['50 min','50'],['60 min','60']])}<span class="label">Effort</span>${segmented('effort',[['Easy','Easy'],['Normal','Normal'],['Hard','Hard']])}<label class="label">WOD format</label><select id="format">${FORMAT_OPTIONS.map(format => `<option ${state.format === format ? 'selected' : ''}>${format}</option>`).join('')}</select><p class="helper">Auto selects formats to fit the day's training objective.</p><span class="label">Environment</span>${segmented('environment',[['Indoor','Indoor'],['Outdoor','Outdoor']])}<div class="toggle"><div><b>Skill practice</b><div class="helper">Optional Yellow-movement technique block.</div></div><button id="skill" class="switch ${state.skill ? 'on' : ''}"></button></div><p class="helper">◇ ${activeEquipment} equipment types enabled</p><button id="generateBtn" class="btn primary">GENERATE WORKOUT</button><p class="helper center">Weekly planning, equipment, and recent-use protection enabled</p><details><summary>Strength records (optional)</summary><div id="strengthRecords">${Object.entries(WOODCREST.LIFTS).map(([key,lift])=>`<label class="label">${lift.name} best lift</label><div class="record-row"><input type="number" min="0" max="2000" step="5" data-record="${key}" value="${state.strengthRecords[key]?.weight||''}" placeholder="Weight (lb)"><select data-reps="${key}">${[1,3,5].map(r=>`<option value="${r}" ${Number(state.strengthRecords[key]?.reps||1)===r?'selected':''}>${r}RM</option>`).join('')}</select></div>`).join('')}</div></details><details><summary>View week</summary><div id="weekView">${WOODCREST.schedule(state.trainingDays).map(day=>{const p=WOODCREST.plan(state.trainingDays,day);return `<p><b>${day}</b>: ${p.objective} · ${p.lifts.map(l=>WOODCREST.LIFTS[l].name).join(' + ')||'No primary lift'}</p>`}).join('')}</div></details></div><div class="card"><div class="workhead"><h2 id="title"></h2><span class="pill" id="pill"></span></div><div id="result"></div><button id="regen" class="btn secondary">↻ Regenerate WOD</button><p class="helper center">Keeps strength work unchanged. No completion or weight tracking.</p></div></div>`;
 
     $$('.seg').forEach(group => group.onclick = event => {
       if (event.target.tagName !== 'BUTTON') return;
@@ -415,7 +425,7 @@
 
   function build() {
     const strengthBlock = strength();
-    const workout = makeWod();
+    const workout = plan.objective==='Strength-Focused' ? {title:'OPTIONAL EASY FINISHER',format:'Easy',lines:['8–10 minutes comfortable walking or mobility'],moves:[],focus:'Recover from primary strength work',target:'Easy effort',strategy:'Skip if the strength block fills the session.',source:'Weekly plan'} : plan.objective==='Aerobic + Mobility' ? {title:'STEADY ENGINE — comfortable aerobic work',format:'Aerobic',lines:[state.equipment.treadmill?'25–35 minutes treadmill walk or run at conversational pace':'25–35 minutes comfortable continuous movement','Finish with 8 minutes of hip, ankle, and shoulder mobility'],moves:[],focus:'Aerobic development and recovery',target:'Conversational pace',strategy:'You should be able to speak in complete sentences.',source:'Weekly plan'} : makeWod();
     const skillMove = state.skill ? chooseSkill(workout.moves) : null;
     let blockNumber = 1;
     const blocks = [];
@@ -533,5 +543,5 @@
   });
 
   renderGenerate();
-  window.ZZ = {eligible, makeWod, buildGeneratedWorkout, buildCuratedWorkout, pickMovements, chooseSkill, strength, state, FORMAT_OPTIONS};
+  window.ZZ = {dailyPlan,eligible, makeWod, buildGeneratedWorkout, buildCuratedWorkout, pickMovements, chooseSkill, strength, state, FORMAT_OPTIONS};
 })();
