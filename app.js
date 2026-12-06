@@ -6,7 +6,21 @@
     ['bike','Air bike'],['bikeerg','BikeErg'],['skierg','SkiErg'],['medball','Medicine ball'],
     ['walltarget','Wall-ball target'],['sandbag','Sandbag'],['sled','Sled'],['rings','Rings'],
     ['parallettes','Parallettes'],['ropeclimb','Climbing rope'],['ghd','GHD'],
-    ['backextension','Back-extension bench'],['abmat','AbMat'],['battleropes','Battle ropes']
+    ['backextension','Back-extension bench'],['abmat','AbMat'],['battleropes','Battle ropes'],
+    ['weightvest','Weight vest / ruck'],
+    ['slamball','Slam ball'],
+    ['dball','D-ball / heavy ball'],
+    ['adjustablebench','Adjustable bench'],
+    ['dipstation','Dip station'],
+    ['landmine','Landmine attachment'],
+    ['cable','Cable machine'],
+    ['trapbar','Trap bar'],
+    ['safetybar','Safety squat bar'],
+    ['jerkblocks','Jerk / pulling blocks'],
+    ['yoke','Yoke / strongman'],
+    ['runspace','Running / shuttle space'],
+    ['handstandwall','Handstand wall space'],
+    ['sledsurface','Sled-compatible surface']
   ];
 
   const FORMAT_OPTIONS = ['Auto','AMRAP','For Time','21-15-9','Ladder','Chipper','Buy-In / Cash-Out','EMOM','E2MOM','Intervals','Death By'];
@@ -50,7 +64,14 @@
 
   MOVEMENTS.push(...state.customMovements.filter(custom => !MOVEMENTS.some(movement => movement.name === custom.name)));
   equipmentCatalog = equipmentCatalog.concat(state.customEquipment.map(item => [item.id,item.name]));
-  MOVEMENTS.forEach(movement => state.levels[movement.name] ??= movement.defaultLevel);
+  MOVEMENTS.forEach(movement => {
+    movement.difficulty ??= movement.defaultLevel;
+    state.levels[movement.name] ??= movement.defaultLevel;
+  });
+  state.customEquipment.forEach(item => (item.mapped || []).forEach(name => {
+    const movement = MOVEMENTS.find(m => m.name === name);
+    if (movement && !movement.equipment.includes(item.id)) movement.equipment.push(item.id);
+  }));
 
   const save = () => localStorage.setItem('zzgg', JSON.stringify(state));
   const $ = selector => document.querySelector(selector);
@@ -402,13 +423,15 @@
   }
 
   const app = $('#app');
-  app.innerHTML = `<div class="app"><aside class="side"><div class="brand"><span class="brand-mark">F</span><span class="brand-name">FORGE<small>TRAINING</small></span></div><nav class="nav">${[['generate','▷ Generate'],['movements','Movements'],['equipment','Equipment'],['named','Named WODs']].map((item,index) => `<button data-page="${item[0]}" class="${index ? '' : 'active'}">${item[1]}</button>`).join('')}</nav></aside><main class="main"><section id="generate" class="page active"></section><section id="movements" class="page"></section><section id="equipment" class="page"></section><section id="named" class="page"></section></main></div>`;
+  app.innerHTML = `<div class="app"><aside class="side"><div class="brand"><span class="brand-mark">F</span><span class="brand-name">FORGE<small>TRAINING</small></span></div><nav class="nav">${[['generate','Today'],['movements','Movements'],['equipment','Equipment'],['named','Named WODs']].map((item,index) => `<button data-page="${item[0]}" class="${index ? '' : 'active'}">${item[1]}</button>`).join('')}</nav></aside><main class="main"><section id="generate" class="page active"></section><section id="movements" class="page"></section><section id="equipment" class="page"></section><section id="named" class="page"></section></main></div>`;
 
   const segmented = (key, options) => `<div class="seg" data-key="${key}">${options.map(([label,value]) => `<button data-value="${value}" class="${state[key] === value ? 'active' : ''}">${label}</button>`).join('')}</div>`;
 
   function renderGenerate() {
     const activeEquipment = Object.values(state.equipment).filter(Boolean).length;
-    $('#generate').innerHTML = `<header class="headline"><h1>Tonight's workout</h1><p>Intentional programming, adapted to your garage gym.</p></header><div class="grid"><div class="card"><h2>SESSION SETUP</h2><span class="label">Day</span>${segmented('day',WOODCREST.schedule(state.trainingDays).map(day => [day.slice(0,3),day]))}<span class="label">Training days per week</span>${segmented('trainingDays', [['3 days',3],['4 days',4],['5 days',5]])}<span class="label">Strength cycle week</span>${segmented('cycleWeek', [['1',1],['2',2],['3',3],['4',4]])}<span class="label">Duration</span>${segmented('duration',[['40 min','40'],['50 min','50'],['60 min','60']])}<span class="label">Effort</span>${segmented('effort',[['Easy','Easy'],['Normal','Normal'],['Hard','Hard']])}<label class="label">WOD format</label><select id="format">${FORMAT_OPTIONS.map(format => `<option ${state.format === format ? 'selected' : ''}>${format}</option>`).join('')}</select><p class="helper">Auto selects formats to fit the day's training objective.</p><span class="label">Environment</span>${segmented('environment',[['Indoor','Indoor'],['Outdoor','Outdoor']])}<div class="toggle"><div><b>Skill practice</b><div class="helper">Optional Yellow-movement technique block.</div></div><button id="skill" class="switch ${state.skill ? 'on' : ''}"></button></div><p class="helper">◇ ${activeEquipment} equipment types enabled</p><button id="generateBtn" class="btn primary">GENERATE WORKOUT</button><p class="helper center">Weekly planning, equipment, and recent-use protection enabled</p><details><summary>Strength records (optional)</summary><div id="strengthRecords">${Object.entries(WOODCREST.LIFTS).map(([key,lift])=>`<label class="label">${lift.name} best lift</label><div class="record-row"><input type="number" min="0" max="2000" step="5" data-record="${key}" value="${state.strengthRecords[key]?.weight||''}" placeholder="Weight (lb)"><select data-reps="${key}">${[1,3,5].map(r=>`<option value="${r}" ${Number(state.strengthRecords[key]?.reps||1)===r?'selected':''}>${r}RM</option>`).join('')}</select></div>`).join('')}</div></details><details><summary>View week</summary><div id="weekView">${WOODCREST.schedule(state.trainingDays).map(day=>{const p=WOODCREST.plan(state.trainingDays,day);return `<p><b>${day}</b>: ${p.objective} · ${p.lifts.map(l=>WOODCREST.LIFTS[l].name).join(' + ')||'No primary lift'}</p>`}).join('')}</div></details></div><div class="card"><div class="workhead"><h2 id="title"></h2><span class="pill" id="pill"></span></div><div id="result"></div><button id="regen" class="btn secondary">↻ Regenerate WOD</button><p class="helper center">Keeps strength work unchanged. No completion or weight tracking.</p></div></div>`;
+      const equipmentReadyCount = MOVEMENTS.filter(available).length;
+      const wodReadyCount = MOVEMENTS.filter(m => eligible(m, null)).length;
+    $('#generate').innerHTML = `<header class="headline"><h1>Today’s Workout</h1><p></p></header><div class="grid"><div class="card setup-card"><h2>Workout Settings</h2><span class="label">Day</span>${segmented('day',WOODCREST.schedule(state.trainingDays).map(day => [day.slice(0,3),day]))}<span class="label">Training days per week</span>${segmented('trainingDays', [['3 days',3],['4 days',4],['5 days',5]])}<span class="label">Strength cycle week</span>${segmented('cycleWeek', [['1',1],['2',2],['3',3],['4',4]])}<span class="label">Duration</span>${segmented('duration',[['40 min','40'],['50 min','50'],['60 min','60']])}<span class="label">Effort</span>${segmented('effort',[['Easy','Easy'],['Normal','Normal'],['Hard','Hard']])}<label class="label">WOD format</label><select id="format">${FORMAT_OPTIONS.map(format => `<option ${state.format === format ? 'selected' : ''}>${format}</option>`).join('')}</select><p class="helper">Auto selects formats to fit the day's training objective.</p><span class="label">Environment</span>${segmented('environment',[['Indoor','Indoor'],['Outdoor','Outdoor']])}<div class="toggle"><div><b>Skill Work</b><div class="helper">Optional Yellow-movement technique block.</div></div><button id="skill" class="switch ${state.skill ? 'on' : ''}"></button></div><p class="helper">${activeEquipment} equipment types selected · ${equipmentReadyCount} equipment-compatible movements · ${wodReadyCount} WOD-ready</p><button id="generateBtn" class="btn primary">GENERATE WORKOUT</button><p class="helper center"></p><details><summary>Strength records (optional)</summary><div id="strengthRecords">${Object.entries(WOODCREST.LIFTS).map(([key,lift])=>`<label class="label">${lift.name} best lift</label><div class="record-row"><input type="number" min="0" max="2000" step="5" data-record="${key}" value="${state.strengthRecords[key]?.weight||''}" placeholder="Weight (lb)"><select data-reps="${key}">${[1,3,5].map(r=>`<option value="${r}" ${Number(state.strengthRecords[key]?.reps||1)===r?'selected':''}>${r}RM</option>`).join('')}</select></div>`).join('')}</div></details><details><summary>View week</summary><div id="weekView">${WOODCREST.schedule(state.trainingDays).map(day=>{const p=WOODCREST.plan(state.trainingDays,day);return `<p><b>${day}</b>: ${p.objective} · ${p.lifts.map(l=>WOODCREST.LIFTS[l].name).join(' + ')||'No primary lift'}</p>`}).join('')}</div></details></div><div class="card workout-card"><div class="workhead"><h2 id="title"></h2><span class="pill" id="pill"></span></div><div id="result"></div><button id="regen" class="btn secondary">↻ Regenerate WOD</button><p class="helper center">Keeps strength work unchanged. No completion or weight tracking.</p></div></div>`;
 
     $$('.seg').forEach(group => group.onclick = event => {
       if (event.target.tagName !== 'BUTTON') return;
@@ -485,13 +508,13 @@
 
   function renderMoves() {
     const categories = ['All',...new Set(MOVEMENTS.map(movement => movement.category))];
-    $('#movements').innerHTML = `<header class="headline"><h1>Movement library</h1><p>Edit skill eligibility for all ${MOVEMENTS.length} movements.</p></header><div class="card"><div class="toolbar"><input id="search" placeholder="Search movements"><select id="cat">${categories.map(category => `<option>${category}</option>`).join('')}</select></div><div id="moveCount" class="count"></div><div id="moves" class="list"></div></div>`;
+    $('#movements').innerHTML = `<header class="headline"><h1>Movement library</h1><p>Set personal readiness for all ${MOVEMENTS.length} movements. Difficulty is a fixed movement attribute.</p></header><div class="card"><div class="toolbar"><input id="search" placeholder="Search movements"><select id="cat">${categories.map(category => `<option>${category}</option>`).join('')}</select></div><div id="moveCount" class="count"></div><div id="moves" class="list"></div></div>`;
     const draw = () => {
       const term = $('#search').value.toLowerCase();
       const category = $('#cat').value;
       const movements = MOVEMENTS.filter(movement => (category === 'All' || movement.category === category) && movement.name.toLowerCase().includes(term));
       $('#moveCount').textContent = `Showing ${movements.length} of ${MOVEMENTS.length} movements`;
-      $('#moves').innerHTML = movements.map(movement => `<div class="row"><div><span class="status ${state.levels[movement.name]}"></span><b>${escapeHtml(movement.name)}</b><div class="helper">${escapeHtml(movement.category)} · ${movement.equipment.length ? movement.equipment.map(escapeHtml).join(', ') : 'No equipment'}</div></div><select data-m="${escapeHtml(movement.name)}">${['Green','Yellow','Red'].map(level => `<option ${state.levels[movement.name] === level ? 'selected' : ''}>${level}</option>`).join('')}</select></div>`).join('');
+      $('#moves').innerHTML = movements.map(movement => `<div class="row"><div><span class="status ${state.levels[movement.name]}"></span><b>${escapeHtml(movement.name)}</b><div class="helper">${escapeHtml(movement.category)} · Difficulty: ${escapeHtml(movement.difficulty)} · ${movement.equipment.length ? movement.equipment.map(escapeHtml).join(', ') : 'No equipment'}</div></div><select data-m="${escapeHtml(movement.name)}">${['Green','Yellow','Red'].map(level => `<option ${state.levels[movement.name] === level ? 'selected' : ''}>${level}</option>`).join('')}</select></div>`).join('');
       $$('[data-m]').forEach(select => select.onchange = () => { state.levels[select.dataset.m] = select.value; save(); draw(); });
     };
     $('#search').oninput = draw;
@@ -501,7 +524,7 @@
 
   function renderEquipment() {
     const mapOptions = MOVEMENTS.map(movement => `<label class="checkline"><input type="checkbox" data-map="${escapeHtml(movement.name)}"><span>${escapeHtml(movement.name)} <small class="helper">${escapeHtml(movement.category)}</small></span></label>`).join('');
-    $('#equipment').innerHTML = `<header class="headline"><h1>Equipment manager</h1><p>Enable built-in equipment or add your own equipment and movements.</p></header><div class="card"><h2>Equipment inventory</h2><div class="equipment">${equipmentCatalog.map(([id,name]) => `<label class="eq"><input type="checkbox" data-e="${id}" ${state.equipment[id] ? 'checked' : ''}><span><b>${escapeHtml(name)}</b><div class="helper">${state.equipment[id] ? 'Enabled' : 'Disabled'}</div></span></label>`).join('')}</div><h2 class="section-title">Add custom equipment</h2><div class="form-grid"><label><span class="label">Equipment name</span><input id="ceName" placeholder="Leg press machine"></label><label><span class="label">Equipment type</span><select id="ceType"><option>Lower-body machine</option><option>Upper-body machine</option><option>Conditioning machine</option><option>Free weight</option><option>General accessory</option></select></label></div><span class="label">Map existing movements (optional)</span><input id="mapSearch" placeholder="Search movement library"><div id="mapList" class="checklist">${mapOptions}</div><span class="label">Create a new movement (optional)</span><div class="form-grid"><input id="cmName" placeholder="Leg press"><select id="cmCat">${['Squat','Hinge','Press','Pull','Olympic','Core','Carry','Conditioning'].map(category => `<option>${category}</option>`).join('')}</select><select id="cmLevel"><option>Green</option><option>Yellow</option><option>Red</option></select><label class="eq"><input id="cmWod" type="checkbox"><span>Allow in generated WODs</span></label></div><button id="addCE" class="btn primary">ADD EQUIPMENT</button><div id="ceMsg" class="helper"></div>${state.customEquipment.length ? `<h2 class="section-title">Custom equipment</h2><div class="custom-grid">${state.customEquipment.map(item => `<article class="custom-card"><h3>${escapeHtml(item.name)}</h3><div class="helper">${escapeHtml(item.type)}</div><p>${(item.mapped || []).length} mapped movement(s)${item.customMove ? ` · ${escapeHtml(item.customMove)}` : ''}</p><button class="btn danger smallbtn" data-del="${item.id}">Delete</button></article>`).join('')}</div>` : ''}</div>`;
+    $('#equipment').innerHTML = `<header class="headline"><h1>Equipment manager</h1><p>Choose available gym equipment. Movement eligibility also depends on your readiness.</p></header><div class="card"><h2>Equipment inventory</h2><p class="helper">${MOVEMENTS.filter(available).length} equipment-compatible movements · ${MOVEMENTS.filter(m => eligible(m, null)).length} WOD-ready</p><div class="equipment">${equipmentCatalog.map(([id,name]) => `<label class="eq"><input type="checkbox" data-e="${id}" ${state.equipment[id] ? 'checked' : ''}><span><b>${escapeHtml(name)}</b><div class="helper">${state.equipment[id] ? 'Enabled' : 'Disabled'}</div></span></label>`).join('')}</div><h2 class="section-title">Add custom equipment</h2><div class="form-grid"><label><span class="label">Equipment name</span><input id="ceName" placeholder="Leg press machine"></label><label><span class="label">Equipment type</span><select id="ceType"><option>Lower-body machine</option><option>Upper-body machine</option><option>Conditioning machine</option><option>Free weight</option><option>General accessory</option></select></label></div><span class="label">Map existing movements (optional)</span><input id="mapSearch" placeholder="Search movement library"><div id="mapList" class="checklist">${mapOptions}</div><span class="label">Create a new movement (optional)</span><div class="form-grid"><input id="cmName" placeholder="Leg press"><select id="cmCat">${['Squat','Hinge','Press','Pull','Olympic','Core','Carry','Conditioning'].map(category => `<option>${category}</option>`).join('')}</select><select id="cmLevel"><option>Green</option><option>Yellow</option><option>Red</option></select><label class="eq"><input id="cmWod" type="checkbox"><span>Allow in generated WODs</span></label></div><button id="addCE" class="btn primary">ADD EQUIPMENT</button><div id="ceMsg" class="helper"></div>${state.customEquipment.length ? `<h2 class="section-title">Custom equipment</h2><div class="custom-grid">${state.customEquipment.map(item => `<article class="custom-card"><h3>${escapeHtml(item.name)}</h3><div class="helper">${escapeHtml(item.type)}</div><p>${(item.mapped || []).length} mapped movement(s)${item.customMove ? ` · ${escapeHtml(item.customMove)}` : ''}</p><button class="btn danger smallbtn" data-del="${item.id}">Delete</button></article>`).join('')}</div>` : ''}</div>`;
 
     $$('[data-e]').forEach(input => input.onchange = () => { state.equipment[input.dataset.e] = input.checked; save(); renderEquipment(); });
     $('#mapSearch').oninput = event => {
@@ -527,7 +550,7 @@
       if (customMove) {
         const level = $('#cmLevel').value;
         const allowInWod = $('#cmWod').checked;
-        const movement = {name:customMove,category:$('#cmCat').value,equipment:[id],defaultLevel:level,formats:allowInWod ? [...LEGACY_FORMATS] : [],skillEligible:level === 'Yellow'};
+        const movement = {name:customMove,category:$('#cmCat').value,equipment:[id],defaultLevel:level,difficulty:level,formats:allowInWod ? [...LEGACY_FORMATS] : [],skillEligible:level === 'Yellow'};
         state.customMovements.push(movement);
         MOVEMENTS.push(movement);
         state.levels[customMove] = level;
