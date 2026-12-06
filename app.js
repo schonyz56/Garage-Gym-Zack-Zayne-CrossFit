@@ -423,7 +423,7 @@
   }
 
   const app = $('#app');
-  app.innerHTML = `<div class="app"><aside class="side"><div class="brand"><span class="brand-mark">F</span><span class="brand-name">FORGE<small>TRAINING</small></span></div><nav class="nav">${[['generate','Today'],['movements','Movements'],['equipment','Equipment'],['named','Named WODs']].map((item,index) => `<button data-page="${item[0]}" class="${index ? '' : 'active'}">${item[1]}</button>`).join('')}</nav></aside><main class="main"><section id="generate" class="page active"></section><section id="movements" class="page"></section><section id="equipment" class="page"></section><section id="named" class="page"></section></main></div>`;
+  app.innerHTML = `<div class="app"><aside class="side"><div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">FORGE<small>TRAINING</small></span></div><nav class="nav">${[['generate','Today'],['movements','Movements'],['equipment','Equipment'],['named','Named WODs']].map((item,index) => `<button data-page="${item[0]}" class="${index ? '' : 'active'}">${item[1]}</button>`).join('')}</nav></aside><main class="main"><section id="generate" class="page active"></section><section id="movements" class="page"></section><section id="equipment" class="page"></section><section id="named" class="page"></section></main></div>`;
 
   const segmented = (key, options) => `<div class="seg" data-key="${key}">${options.map(([label,value]) => `<button data-value="${value}" class="${state[key] === value ? 'active' : ''}">${label}</button>`).join('')}</div>`;
 

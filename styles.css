@@ -3,3 +3,7 @@
 .center{text-align:center}.featured{border-color:#667079;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent)}.source-tag{display:inline-block;margin:0 0 9px;padding:4px 8px;border:1px solid #596067;border-radius:999px;color:#cdd2d6;font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase}.meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.meta-grid>div{background:var(--raised);border:1px solid var(--line);border-radius:9px;padding:10px}.meta-grid b,.strategy b{font-size:11px;letter-spacing:.08em}.meta-grid p{margin:4px 0 0;color:#d4d7da}.strategy{border-left:3px solid #9ba3aa;padding-left:11px;margin:13px 0}@media(max-width:650px){.meta-grid{grid-template-columns:1fr}.workhead{align-items:flex-start;flex-direction:column}.pill{align-self:flex-start}}
 
 .record-row{display:grid;grid-template-columns:2fr 1fr;gap:8px}.strength-entry{margin:0 0 14px}.strength-entry h3{font-size:20px}details{margin-top:14px;border:1px solid var(--line);border-radius:9px;padding:10px}summary{cursor:pointer;font-weight:800}#weekView p{margin:9px 0;font-size:13px}#strengthRecords{padding:4px 0 10px}
+
+/* Use graphic mark, not a second letter F beside FORGE. */
+.brand-mark{background:#2563eb url("forge-icon-192.png") center/cover no-repeat;color:transparent;flex:0 0 43px}
+@media(max-width:850px){.brand-mark{flex-basis:35px}}
