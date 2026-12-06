@@ -429,7 +429,23 @@
   function build() {
     const plan = dailyPlan();
     const strengthBlock = strength();
-    const workout = plan.objective==='Strength-Focused' ? {title:'OPTIONAL EASY FINISHER',format:'Easy',lines:['8–10 minutes comfortable walking or mobility'],moves:[],focus:'Recover from primary strength work',target:'Easy effort',strategy:'Skip if the strength block fills the session.',source:'Weekly plan'} : plan.objective==='Aerobic + Mobility' ? {title:'STEADY ENGINE — comfortable aerobic work',format:'Aerobic',lines:[state.equipment.treadmill?'25–35 minutes treadmill walk or run at conversational pace':'25–35 minutes comfortable continuous movement','Finish with 8 minutes of hip, ankle, and shoulder mobility'],moves:[],focus:'Aerobic development and recovery',target:'Conversational pace',strategy:'You should be able to speak in complete sentences.',source:'Weekly plan'} : makeWod();
+    // Rotate valid alternatives within the planned objective, rather than returning the same fixed text.
+    state.easyVariant = (Number(state.easyVariant) || 0) + 1;
+    const aerobicChoices = [
+      ['STEADY ENGINE — comfortable aerobic work', [state.equipment.treadmill ? '25–35 minutes treadmill walk or run at conversational pace' : '25–35 minutes comfortable continuous movement', '8 minutes hip, ankle and shoulder mobility']],
+      ['AEROBIC INTERVALS — controlled pace', [state.equipment.treadmill ? '6 rounds: 4 minutes brisk treadmill walk or easy run, 1 minute relaxed walk' : '6 rounds: 4 minutes comfortable movement, 1 minute easy recovery', '8 minutes mobility and easy stretching']],
+      ['EASY ENGINE + SKILL', [state.equipment.treadmill ? '15–20 minutes comfortable treadmill walking' : '15–20 minutes comfortable continuous movement', '8 minutes relaxed jump-rope technique (or marching if rope unavailable)', '8 minutes hips, ankles and shoulders mobility']]
+    ];
+    const easyChoices = [
+      ['OPTIONAL EASY FINISHER', ['8–10 minutes comfortable walking or mobility']],
+      ['OPTIONAL CORE + RECOVERY', ['2 easy rounds: 30 seconds side plank each side, 8 dead bugs per side', '5 minutes comfortable walking']],
+      ['OPTIONAL TECHNIQUE FINISHER', ['6–8 minutes gentle jump-rope practice or marching', '5 minutes shoulder and hip mobility']]
+    ];
+    const fixedChoices = plan.objective === 'Aerobic + Mobility' ? aerobicChoices : easyChoices;
+    const fixedChoice = fixedChoices[(state.easyVariant - 1) % fixedChoices.length];
+    const workout = ['Strength-Focused','Aerobic + Mobility'].includes(plan.objective)
+      ? {title:fixedChoice[0],format:plan.objective==='Aerobic + Mobility'?'Aerobic':'Easy',lines:fixedChoice[1],moves:[],focus:plan.objective==='Aerobic + Mobility'?'Aerobic development and recovery':'Low-fatigue movement after strength',target:'Conversational / easy effort',strategy:'Stay comfortable; preserve the planned training stimulus.',source:'Weekly plan'}
+      : makeWod();
     const skillMove = state.skill ? chooseSkill(workout.moves) : null;
     let blockNumber = 1;
     const blocks = [];
