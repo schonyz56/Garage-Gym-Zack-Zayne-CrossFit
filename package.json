@@ -1,1 +1,1 @@
-{"name":"zack-zayne-garage-gym","version":"1.0.0","private":true,"scripts":{"serve":"python3 -m http.server 8080","test":"node tests.js"}}
+{"name":"forge-training-2","version":"2.0.0-test","private":true,"scripts":{"test":"node tests.js","serve":"python3 -m http.server 8080"}}
